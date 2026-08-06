@@ -2,3 +2,5 @@ target/
 *.class
 .idea/
 *.iml
+# Deploy-stage output (release jars produced by the CI/CD pipeline)
+deploy/

@@ -1,0 +1,36 @@
+// Scripted-pipeline variant of the Experiment 3 CI/CD flow.
+// Same Checkout -> Build -> Test -> Deploy stages as the declarative
+// Jenkinsfile, but written in the scripted style (Groovy node/stage
+// blocks) to demonstrate both pipeline syntaxes.
+node {
+    // Resolve the Maven tool 'M3' configured in Manage Jenkins > Tools.
+    def mvnHome = tool name: 'M3', type: 'maven'
+    def mvn = "\"${mvnHome}\\bin\\mvn\""
+
+    try {
+        stage('Checkout') {
+            echo 'Checking out source from GitHub...'
+            checkout scm
+        }
+        stage('Build') {
+            echo 'Compiling and packaging the application...'
+            bat "${mvn} -B -DskipTests clean package"
+        }
+        stage('Test') {
+            echo 'Running automated JUnit tests...'
+            bat "${mvn} -B test"
+            junit 'target/surefire-reports/*.xml'
+        }
+        stage('Deploy') {
+            echo 'Deploying the built artifact...'
+            bat "scripts\\deploy.bat ${env.BUILD_NUMBER}"
+            archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+        }
+        currentBuild.result = 'SUCCESS'
+    } catch (err) {
+        currentBuild.result = 'FAILURE'
+        throw err
+    } finally {
+        echo "Pipeline finished with status: ${currentBuild.result}"
+    }
+}

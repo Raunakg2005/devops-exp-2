@@ -1,46 +1,66 @@
-// Declarative Pipeline used by the Jenkins job in Experiment 2.
-// Demonstrates a build -> test -> archive CI flow driven from SCM.
+// Declarative CI/CD pipeline for DevOps Lab Experiment 3.
+// Automates the full delivery flow end to end:
+//     Checkout -> Build -> Test -> Deploy
+// The same repository is used as Experiment 2; here the pipeline is
+// extended with a Deploy stage to make it a complete CI/CD pipeline.
 pipeline {
     agent any
 
     tools {
         // 'M3' is the Maven installation name configured in
-        // Manage Jenkins > Tools (see Task 7).
+        // Manage Jenkins > Tools.
         maven 'M3'
+    }
+
+    options {
+        timestamps()
+        // Keep the last 10 builds so the stage view stays tidy.
+        buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     stages {
         stage('Checkout') {
             steps {
-                echo 'Checking out source from GitHub...'
+                echo 'Stage 1/4 - Checking out source from GitHub...'
                 checkout scm
             }
         }
         stage('Build') {
             steps {
-                echo 'Compiling the application...'
+                echo 'Stage 2/4 - Compiling and packaging the application...'
                 bat 'mvn -B -DskipTests clean package'
             }
         }
         stage('Test') {
             steps {
-                echo 'Running automated JUnit tests...'
+                echo 'Stage 3/4 - Running automated JUnit tests...'
                 bat 'mvn -B test'
+            }
+            post {
+                always {
+                    // Publish the JUnit results so the Test stage turns
+                    // red the moment an assertion fails.
+                    junit 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+        stage('Deploy') {
+            steps {
+                echo 'Stage 4/4 - Deploying the built artifact...'
+                // Publish the jar to a versioned release folder and run a
+                // smoke test; the build number tags the release.
+                bat "scripts\\deploy.bat ${env.BUILD_NUMBER}"
             }
         }
     }
 
     post {
-        always {
-            // Publish JUnit results and archive the built jar.
-            junit 'target/surefire-reports/*.xml'
-            archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
-        }
         success {
-            echo 'Pipeline succeeded - build and tests passed.'
+            archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+            echo 'CI/CD pipeline SUCCESS - built, tested and deployed.'
         }
         failure {
-            echo 'Pipeline failed - check the console log.'
+            echo 'CI/CD pipeline FAILED - check the stage that turned red.'
         }
     }
 }
